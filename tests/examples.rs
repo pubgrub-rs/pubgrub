@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use pubgrub::{
-    DefaultStringReporter, DerivationTree, Derived, External, Map, OfflineDependencyProvider,
-    PubGrubError, Ranges, Reporter as _, SelectedDependencies, SemanticVersion, Set, resolve,
+    DefaultStringReporter, DerivationTree, DerivationTreeNode, Derived, External, Map,
+    OfflineDependencyProvider, PubGrubError, Ranges, Reporter as _, SelectedDependencies,
+    SemanticVersion, Set, resolve,
 };
 
 type NumVS = Ranges<u32>;
 type SemVS = Ranges<SemanticVersion>;
 
 use std::io::Write;
-use std::sync::Arc;
 
 use log::LevelFilter;
 
@@ -270,15 +270,17 @@ And because there is no version of foo in <1 | >1, <2 | >2, <3 | >3, <4 | >4, <5
 
 #[test]
 fn collapse_no_versions_keeps_root_cause() {
-    let mut tree = DerivationTree::<_, NumVS, String>::Derived(Derived {
+    let mut tree = DerivationTree::<_, NumVS, String>::new(External::NotRoot("root", 1));
+    let missing = tree.push(DerivationTreeNode::External(External::NoVersions(
+        "root",
+        NumVS::singleton(1u32),
+    )));
+    let root = tree.push(DerivationTreeNode::Derived(Derived {
         terms: Map::default(),
-        shared_id: None,
-        cause1: Arc::new(DerivationTree::External(External::NotRoot("root", 1))),
-        cause2: Arc::new(DerivationTree::External(External::NoVersions(
-            "root",
-            NumVS::singleton(1u32),
-        ))),
-    });
+        cause1: tree.root_id(),
+        cause2: missing,
+    }));
+    tree.set_root(root);
 
     tree.collapse_no_versions();
     assert_eq!(

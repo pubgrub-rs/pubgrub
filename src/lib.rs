@@ -140,13 +140,17 @@
 //! But sometimes there is no solution because dependencies are incompatible.
 //! In such cases, [resolve(...)](resolve) returns a
 //! [PubGrubError::NoSolution(derivation_tree)](PubGrubError::NoSolution),
-//! where the provided derivation tree is a custom binary tree
-//! containing the full chain of reasons why there is no solution.
+//! where the provided [`DerivationTree`] contains the full chain of reasons why there is no
+//! solution. It stores [`DerivationTreeNode`]s in an arena. A [`Derived`] incompatibility refers
+//! to its two causes by [`DerivationTreeId`], allowing several conclusions to share a cause.
+//! Use [`DerivationTree::root`] to inspect the conclusion and [`DerivationTree::node`] to look up
+//! causes. The [`DerivationTree`] documentation shows how to traverse and construct these graphs
+//! without recursion.
 //!
 //! All the items in the tree are called incompatibilities
 //! and may be of two types, either "external" or "derived".
 //! Leaves of the tree are external incompatibilities,
-//! and nodes are derived.
+//! and internal nodes are derived.
 //! External incompatibilities have reasons that are independent
 //! of the way this algorithm is implemented such as
 //!  - dependencies: "package_a" at version 1 depends on "package_b" at version 4
@@ -226,8 +230,8 @@ pub use error::{NoSolutionError, PubGrubError};
 pub use package::Package;
 pub use provider::OfflineDependencyProvider;
 pub use report::{
-    DefaultStringReportFormatter, DefaultStringReporter, DerivationTree, Derived, External,
-    ReportFormatter, Reporter,
+    DefaultStringReportFormatter, DefaultStringReporter, DerivationTree, DerivationTreeId,
+    DerivationTreeNode, Derived, External, ReportFormatter, Reporter,
 };
 pub use solver::{
     Dependencies, DependencyConstraints, DependencyProvider, PackageResolutionStatistics,

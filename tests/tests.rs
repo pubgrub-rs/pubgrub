@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use pubgrub::{
-    Dependencies, DependencyProvider, OfflineDependencyProvider, Package,
-    PackageResolutionStatistics, PubGrubError, Ranges, VersionSet, resolve,
+    DefaultStringReporter, Dependencies, DependencyProvider, OfflineDependencyProvider, Package,
+    PackageResolutionStatistics, PubGrubError, Ranges, Reporter as _, VersionSet, resolve,
 };
 use std::convert::Infallible;
 
@@ -148,4 +148,101 @@ fn same_result_across_platforms() {
     let resolution = resolve(&dependency_provider, name, ver).unwrap();
     let (p, _v) = resolution.into_iter().find(|(_p, v)| *v == 2).unwrap();
     assert_eq!(p, "0".to_string());
+}
+
+/// Regression for https://github.com/pubgrub-rs/pubgrub/issues/293.
+#[test]
+fn constrained_cousins_derivation_tree_is_stack_safe() {
+    use std::fmt::Write as _;
+
+    const DEPTH: u32 = 100;
+    const BRANCHING: u32 = 50;
+    let mut provider = OfflineDependencyProvider::<String, NumVS>::new();
+    provider.add_dependencies(
+        "root".into(),
+        0u32,
+        [
+            ("trap-0-0".into(), Ranges::full()),
+            ("cloaking".into(), Ranges::full()),
+        ],
+    );
+    provider.add_dependencies(
+        "cloaking".into(),
+        0u32,
+        [("constrained".into(), Ranges::strictly_lower_than(BRANCHING))],
+    );
+    for version in 1..=BRANCHING {
+        provider.add_dependencies("constrained".into(), version, []);
+    }
+    // Each version forces three decisions before reaching the next level. At the end,
+    // constrained conflicts with cloaking, forcing backtracking through all these choices.
+    for level in 0..DEPTH {
+        for version in 1..BRANCHING {
+            for stage in 0..3 {
+                let next = if stage == 2 {
+                    format!("trap-{}-0", level + 1)
+                } else {
+                    format!("trap-{level}-{}", stage + 1)
+                };
+                let versions = if stage == 2 {
+                    Ranges::full()
+                } else {
+                    Ranges::singleton(version)
+                };
+                provider.add_dependencies(
+                    format!("trap-{level}-{stage}"),
+                    version,
+                    [(next, versions)],
+                );
+            }
+        }
+    }
+    for version in 1..BRANCHING {
+        provider.add_dependencies(
+            format!("trap-{DEPTH}-0"),
+            version,
+            [("constrained".into(), Ranges::higher_than(BRANCHING))],
+        );
+    }
+    let Err(PubGrubError::NoSolution(mut tree)) = resolve(&provider, "root".into(), 0u32) else {
+        panic!("the constrained cousins must be unsatisfiable");
+    };
+
+    // Limit the stack for all tree operations, independently of the test runner's stack size.
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(move || {
+            // Count formatted bytes to exercise Debug without retaining a large string.
+            struct CountBytes(usize);
+            impl std::fmt::Write for CountBytes {
+                fn write_str(&mut self, text: &str) -> std::fmt::Result {
+                    self.0 += text.len();
+                    Ok(())
+                }
+            }
+            let mut debug = CountBytes(0);
+            write!(debug, "{tree:?}").unwrap();
+            assert!(debug.0 > 0);
+
+            let report = DefaultStringReporter::report(&tree);
+            assert!(!report.is_empty());
+            let packages: std::collections::HashSet<_> =
+                tree.packages().into_iter().cloned().collect();
+            assert!(packages.contains("root"));
+            assert!(packages.contains("constrained"));
+
+            let original = tree.clone();
+            tree.collapse_no_versions();
+            assert!(!DefaultStringReporter::report(&tree).is_empty());
+            assert!(
+                tree.packages()
+                    .iter()
+                    .all(|package| packages.contains(*package))
+            );
+            assert_eq!(DefaultStringReporter::report(&original), report);
+            // Drop the shared original and independently collapsed arenas on this stack too.
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }

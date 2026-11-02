@@ -4,7 +4,6 @@
 
 use std::collections::BTreeSet as Set;
 use std::convert::Infallible;
-use std::fmt::{Debug, Display};
 
 use proptest::collection::{btree_map, btree_set, vec};
 use proptest::prelude::*;
@@ -12,7 +11,7 @@ use proptest::sample::Index;
 use proptest::string::string_regex;
 
 use pubgrub::{
-    DefaultStringReporter, Dependencies, DependencyProvider, DerivationTree, External,
+    DefaultStringReporter, Dependencies, DependencyProvider, DerivationTreeNode, External,
     OfflineDependencyProvider, Package, PackageResolutionStatistics, PubGrubError, Ranges,
     Reporter, SelectedDependencies, VersionSet, resolve,
 };
@@ -377,24 +376,24 @@ fn errors_the_same_with_only_report_dependencies<N: Package + Ord>(
         return;
     };
 
-    fn recursive<N: Package + Ord, VS: VersionSet, M: Eq + Clone + Debug + Display>(
-        to_retain: &mut Vec<(N, VS, N)>,
-        tree: &DerivationTree<N, VS, M>,
-    ) {
-        match tree {
-            DerivationTree::External(External::FromDependencyOf(n1, vs1, n2, _)) => {
+    let mut to_retain = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut stack = vec![tree.root_id()];
+    while let Some(id) = stack.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        match tree.node(id) {
+            DerivationTreeNode::External(External::FromDependencyOf(n1, vs1, n2, _)) => {
                 to_retain.push((n1.clone(), vs1.clone(), n2.clone()));
             }
-            DerivationTree::Derived(d) => {
-                recursive(to_retain, &*d.cause1);
-                recursive(to_retain, &*d.cause2);
+            DerivationTreeNode::Derived(d) => {
+                stack.push(d.cause1);
+                stack.push(d.cause2);
             }
             _ => {}
         }
     }
-
-    let mut to_retain = Vec::new();
-    recursive(&mut to_retain, &tree);
 
     let removed_provider = retain_dependencies(&dependency_provider, |p, v, d| {
         to_retain

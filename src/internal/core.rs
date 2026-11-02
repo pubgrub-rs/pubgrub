@@ -5,7 +5,6 @@
 
 use std::collections::HashSet as Set;
 use std::hash::{BuildHasher, Hash};
-use std::sync::Arc;
 
 use crate::internal::{
     Arena, DecisionLevel, HashArena, Id, IncompDpId, Incompatibility, PartialSolution, Relation,
@@ -494,18 +493,15 @@ impl<DP: DependencyProvider> State<DP> {
         incompat: IncompDpId<DP>,
     ) -> DerivationTree<DP::P, DP::VS, DP::M> {
         let mut all_ids: Set<IncompDpId<DP>> = Set::default();
-        let mut shared_ids = Set::default();
         let mut stack = vec![incompat];
         while let Some(i) = stack.pop() {
-            if let Some((id1, id2)) = self.incompatibility_store[i].causes() {
-                if all_ids.contains(&i) {
-                    shared_ids.insert(i);
-                } else {
-                    stack.push(id1);
-                    stack.push(id2);
-                }
+            if !all_ids.insert(i) {
+                continue;
             }
-            all_ids.insert(i);
+            if let Some((id1, id2)) = self.incompatibility_store[i].causes() {
+                stack.push(id1);
+                stack.push(id2);
+            }
         }
         // To avoid recursion we need to generate trees in topological order.
         // That is to say we need to ensure that the causes are processed before the incompatibility they effect.
@@ -513,18 +509,19 @@ impl<DP: DependencyProvider> State<DP> {
         let mut sorted_ids = all_ids.into_iter().collect::<Vec<_>>();
         sorted_ids.sort_unstable_by_key(|id| id.into_raw());
         let mut precomputed = Map::default();
+        let mut arena = Vec::with_capacity(sorted_ids.len());
         for id in sorted_ids {
-            let tree = Incompatibility::build_derivation_tree(
+            let node = Incompatibility::build_derivation_tree_node(
                 id,
-                &shared_ids,
                 &self.incompatibility_store,
                 &self.package_store,
                 &precomputed,
             );
-            precomputed.insert(id, Arc::new(tree));
+            let node_id = DerivationTree::alloc_node(&mut arena, node);
+            precomputed.insert(id, node_id);
         }
         // Now the user can refer to the entire tree from its root.
-        Arc::into_inner(precomputed.remove(&incompat).unwrap()).unwrap()
+        DerivationTree::from_arena(arena, precomputed.remove(&incompat).unwrap())
     }
 }
 
