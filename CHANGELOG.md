@@ -6,12 +6,17 @@ All notable changes to this project will be documented in this file.
 
 ### Breaking
 
+- `DerivationTree` is now an arena of `DerivationTreeNode`s rather than a recursive enum. Inspect the conclusion with `root()` and look up causes with `node(id)`. `Derived<P, VS>` no longer takes a metadata type parameter, its causes are `DerivationTreeId`s, and its `shared_id` field is removed; the default reporter detects sharing automatically. Custom builders and transformations can use `new`, `push`, `set_root`, `nodes`, and `into_nodes` ([#425](https://github.com/pubgrub-rs/pubgrub/pull/425)).
 - `VersionSet` now requires `Hash`; `Ranges<V>` implements `VersionSet` only when `V: Hash`.
 
 ### Added
 
 - Add `VersionSet::difference` with an optimized `Ranges` implementation, and use it in `Term` intersections and unions of mixed-polarity terms instead of materializing a complement ([#432](https://github.com/pubgrub-rs/pubgrub/pull/432)).
 - Add `VersionSet::contains_many`, forwarded to `Ranges::contains_many` for `Ranges`, and use it in `OfflineDependencyProvider::prioritize` to count matching versions in one pass over the sorted versions.
+
+### Fixed
+
+- Avoid stack overflows when formatting, reporting, simplifying, collecting packages from, or dropping deep derivation trees, and preserve shared causes during simplification ([#425](https://github.com/pubgrub-rs/pubgrub/pull/425), [#293](https://github.com/pubgrub-rs/pubgrub/issues/293)).
 
 ## 0.4.0 - 2026-04-09
 

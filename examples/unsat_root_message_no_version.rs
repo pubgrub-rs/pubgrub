@@ -125,9 +125,9 @@ impl ReportFormatter<Package, Ranges<SemanticVersion>, String> for CustomReportF
     fn explain_both_ref(
         &self,
         ref_id1: usize,
-        derived1: &Derived<Package, Ranges<SemanticVersion>, String>,
+        derived1: &Derived<Package, Ranges<SemanticVersion>>,
         ref_id2: usize,
-        derived2: &Derived<Package, Ranges<SemanticVersion>, String>,
+        derived2: &Derived<Package, Ranges<SemanticVersion>>,
         current_terms: &Map<Package, Term<Ranges<SemanticVersion>>>,
     ) -> String {
         // TODO: order should be chosen to make it more logical.
@@ -147,7 +147,7 @@ impl ReportFormatter<Package, Ranges<SemanticVersion>, String> for CustomReportF
     fn explain_ref_and_external(
         &self,
         ref_id: usize,
-        derived: &Derived<Package, Ranges<SemanticVersion>, String>,
+        derived: &Derived<Package, Ranges<SemanticVersion>>,
         external: &External<Package, Ranges<SemanticVersion>, String>,
         current_terms: &Map<Package, Term<Ranges<SemanticVersion>>>,
     ) -> String {
@@ -178,7 +178,7 @@ impl ReportFormatter<Package, Ranges<SemanticVersion>, String> for CustomReportF
     fn and_explain_ref(
         &self,
         ref_id: usize,
-        derived: &Derived<Package, Ranges<SemanticVersion>, String>,
+        derived: &Derived<Package, Ranges<SemanticVersion>>,
         current_terms: &Map<Package, Term<Ranges<SemanticVersion>>>,
     ) -> String {
         format!(
